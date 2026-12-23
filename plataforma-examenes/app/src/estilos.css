@@ -249,3 +249,19 @@ input:focus-visible, textarea:focus-visible, button:focus-visible, .editor-codig
   .paneles-doble, .paneles-referencia { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
   .paneles-doble .panel-izq, .paneles-doble .panel-der, .paneles-doble .panel-pie { grid-area: auto; }
 }
+
+/* ── Un cuadro por apartado, boceto y vista previa ────────────── */
+.cuadros-pila { display: grid; gap: 12px; align-content: start; }
+.cuadros-pila .cuadro .etiqueta, .cuadros-fila .cuadro .etiqueta { margin-top: 0; }
+.cuadros-pila .ide .ide-editor .cm-editor, .cuadros-pila .ide .ide-editor .cm-scroller { min-height: 200px; }
+.cuadros-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+.cuadros-fila > div { min-width: 0; }
+.cuadros-fila .texto-libre.corto, .cuadros-pila .texto-libre.corto { width: 100%; min-height: 110px; }
+.boceto { margin: 0; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; background: #fff; }
+.boceto figcaption { padding: 6px 12px; background: #e9edf3; border-bottom: 1px solid var(--borde); font-size: 0.8rem; font-weight: 700; }
+.boceto img { display: block; width: 100%; height: auto; user-select: none; }
+.previa { border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+.previa-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 12px; background: #e9edf3; border-bottom: 1px solid var(--borde); font-size: 0.8rem; }
+.previa-titulo label { margin-left: auto; font-weight: 600; cursor: pointer; }
+.previa-marco { max-height: 420px; overflow: auto; background: #fff; }
+.previa-marco iframe { display: block; width: 100%; border: 0; pointer-events: none; }

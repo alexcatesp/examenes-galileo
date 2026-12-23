@@ -40,11 +40,19 @@ function describirTipo(p: Pregunta): string {
 function vacia(r: Respuesta | undefined): boolean {
   if (!r) return true;
   const v = Array.isArray(r.valor) ? r.valor.length : r.valor.trim().length;
-  return !v && !r.explicacion?.trim();
+  return !v && !r.explicacion?.trim() && !Object.values(r.cuadros ?? {}).some((c) => c.trim());
 }
 
 function respuestaMd(p: Pregunta, r: Respuesta | undefined): string {
   if (vacia(r)) return '**Respuesta:** _(sin responder)_';
+  if (p.editor?.perfil === 'cuadros') {
+    return (p.editor.cuadros ?? []).map((c) => {
+      const que = c.tipo === 'codigo' ? ` — código (${c.fichero ?? c.lenguaje})` : '';
+      const texto = r!.cuadros?.[c.id] ?? '';
+      const lenguaje = c.tipo === 'codigo' ? FENCE_LENGUAJE[c.lenguaje ?? ''] ?? c.lenguaje ?? '' : 'text';
+      return `**Respuesta ${c.id})${que}:**\n\n${texto.trim() ? bloque(texto, lenguaje) : '_(sin responder)_'}`;
+    }).join('\n\n');
+  }
   const valor = r!.valor;
   if (p.tipo === 'unica' || p.tipo === 'multiple') {
     const letras = (Array.isArray(valor) ? valor : [valor]).slice().sort();

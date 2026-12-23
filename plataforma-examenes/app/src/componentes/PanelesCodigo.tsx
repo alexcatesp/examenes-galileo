@@ -4,13 +4,13 @@ import { syntaxHighlighting } from '@codemirror/language';
 import { useEffect, useRef } from 'react';
 import { useIdioma } from '../lib/i18n';
 import type { BloqueCodigo } from '../lib/bloques';
-import { EditorIDE } from './EditorIDE';
+import { EditorIDE, ICONO } from './EditorIDE';
 import { LENGUAJES, RESALTADO } from './EditorCodigo';
 import type { PerfilEditor, Respuesta } from '../lib/tipos';
 import { sangrarConTab } from './sangria';
 
 /** Código de solo lectura con números de línea y el mismo resaltado que el editor. */
-function CodigoOriginal({ bloque, fichero }: { bloque: BloqueCodigo; fichero?: string }) {
+export function CodigoOriginal({ bloque, fichero }: { bloque: BloqueCodigo; fichero?: string }) {
   const { t } = useIdioma();
   const contenedor = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,7 +36,7 @@ function CodigoOriginal({ bloque, fichero }: { bloque: BloqueCodigo; fichero?: s
   return (
     <div className="ide ide-original">
       <div className="ide-pestanas">
-        <span className="ide-pestana"><span className="ide-icono" aria-hidden="true">J</span>{fichero ?? t('ideOriginal')}</span>
+        <span className="ide-pestana"><span className="ide-icono" aria-hidden="true">{ICONO[bloque.lenguaje]?.[0] ?? '·'}</span>{fichero ?? t('ideOriginal')}</span>
         <span className="ide-ayudas">{t('ideOriginal')} · {t('ideSoloLectura')}</span>
       </div>
       <div className="ide-editor editor-codigo solo-lectura" ref={contenedor} />
@@ -64,7 +64,7 @@ interface Props {
 }
 
 /** Perfiles de dos zonas: `doble` (original | tu código, y respuestas debajo) y `referencia` (original [y consola] | respuestas). */
-export function PanelesCodigo({ perfil, bloques, id, respuesta, alResponder }: Props) {
+export function PanelesCodigo({ perfil, bloques, id, lenguaje, respuesta, alResponder }: Props) {
   const { t } = useIdioma();
   const [original, consola] = bloques;
   const valor = typeof respuesta?.valor === 'string' ? respuesta.valor : '';
@@ -80,6 +80,7 @@ export function PanelesCodigo({ perfil, bloques, id, respuesta, alResponder }: P
             valor={valor}
             fichero={perfil.fichero ?? 'Programa.java'}
             autoEscritura={perfil.autoEscritura}
+            lenguaje={lenguaje}
             alCambiar={(v) => alResponder({ valor: v, explicacion: respuesta?.explicacion })}
           />
         </div>

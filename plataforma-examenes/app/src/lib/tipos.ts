@@ -15,10 +15,13 @@ export interface Opcion {
  *                 un cuadro de texto para las respuestas escritas.
  *  · `referencia` código original (solo lectura) a la izquierda —y, si `consola`, la salida del programa
  *                 debajo— y un cuadro de texto para las respuestas a la derecha.
+ *  · `cuadros`    una respuesta por apartado: cada cuadro es un texto o un editor de código. Si el enunciado trae un
+ *                 bloque de código, se ve como original (un bloque `svg` se dibuja: es un boceto). Con `vistaPrevia`,
+ *                 la página se pinta al escribir.
  * El primer bloque de código del enunciado es el «código original»; el segundo, la consola.
  */
 export interface PerfilEditor {
-  perfil: 'ide' | 'doble' | 'referencia';
+  perfil: 'ide' | 'doble' | 'referencia' | 'cuadros';
   /** Nombre del fichero en la pestaña («Correo.java»). */
   fichero?: string;
   /** Sugerencias de miembros y errores subrayados. Solo con perfil `ide`. */
@@ -27,6 +30,35 @@ export interface PerfilEditor {
   consola?: boolean;
   /** Sangría automática y cierre de llaves, paréntesis y comillas, como en un IDE. */
   autoEscritura?: boolean;
+  /** Perfil `cuadros`: un cuadro por apartado, en orden. */
+  cuadros?: Cuadro[];
+  /** Perfil `cuadros`: de dónde salen el HTML y el CSS de la vista previa. */
+  vistaPrevia?: VistaPrevia;
+}
+
+/** `completas`: con explicación de cada sugerencia. `nombres`: solo el nombre, si se evalúa cuál elegir. */
+export type Ayudas = 'completas' | 'nombres';
+
+export interface Cuadro {
+  /** Letra del apartado del enunciado (a, b, c…), ya renumerada. */
+  id: string;
+  tipo: 'texto' | 'codigo';
+  lenguaje?: string;
+  fichero?: string;
+  ayudas?: Ayudas;
+  /** Sangría automática y cierre de llaves y etiquetas. */
+  autoEscritura?: boolean;
+  /** Empieza con el código original del enunciado, para modificarlo (y ya no se enseña aparte). */
+  desdeOriginal?: boolean;
+}
+
+export interface VistaPrevia {
+  /** Id del cuadro con el HTML, u `original` para el del enunciado. */
+  html: string;
+  /** Id del cuadro con el CSS. */
+  css?: string;
+  /** Clase que un botón pone y quita en el <body> («oscuro»). */
+  claseBody?: string;
 }
 
 export interface Pregunta {
@@ -107,6 +139,8 @@ export interface Paquete {
 export interface Respuesta {
   valor: string | string[];
   explicacion?: string;
+  /** Perfil `cuadros`: lo escrito en cada apartado. */
+  cuadros?: Record<string, string>;
 }
 
 export interface Estado {

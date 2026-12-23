@@ -8,6 +8,7 @@ import { textosPregunta, traduccionDe } from '../lib/traducciones';
 import type { Estado, Examen, Respuesta } from '../lib/tipos';
 import { EditorCodigo } from './EditorCodigo';
 import { EditorIDE } from './EditorIDE';
+import { PanelCuadros } from './PanelCuadros';
 import { PanelesCodigo } from './PanelesCodigo';
 import { sangrarConTab } from './sangria';
 import { sacarBloques, type BloqueCodigo } from '../lib/bloques';
@@ -64,7 +65,7 @@ export function VistaExamen({ examen, vista, estado, restante, alResponder, alMo
   const textos = textosPregunta(p, original[p.id] ? undefined : trad);
   // Perfiles con paneles: el primer bloque de código del enunciado (y el segundo, si es consola) va a su panel.
   const perfil = p.editor;
-  const conPaneles = perfil?.perfil === 'doble' || perfil?.perfil === 'referencia';
+  const conPaneles = !!perfil && perfil.perfil !== 'ide';
   const { texto: textoEnunciado, bloques } = conPaneles
     ? sacarBloques(textos.enunciado, perfil?.consola ? 2 : 1)
     : { texto: textos.enunciado, bloques: [] };
@@ -209,6 +210,9 @@ function ZonaRespuesta({ pregunta: p, bloques, textoOpcion, respuesta, alRespond
 }) {
   const { t } = useIdioma();
   const perfil = p.editor;
+  if (perfil?.perfil === 'cuadros') {
+    return <PanelCuadros key={p.id} perfil={perfil} bloques={bloques} id={p.id} respuesta={respuesta} alResponder={alResponder} />;
+  }
   if (perfil && (perfil.perfil === 'doble' || perfil.perfil === 'referencia')) {
     return (
       <PanelesCodigo
@@ -230,6 +234,7 @@ function ZonaRespuesta({ pregunta: p, bloques, textoOpcion, respuesta, alRespond
           fichero={perfil.fichero ?? 'Programa.java'}
           ayudas={perfil.ayudas}
           autoEscritura={perfil.autoEscritura}
+          lenguaje={p.lenguaje ?? 'java'}
           alCambiar={(valor) => alResponder({ valor, explicacion: respuesta?.explicacion })}
         />
       </div>

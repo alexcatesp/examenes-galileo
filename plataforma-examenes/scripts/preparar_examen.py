@@ -5,7 +5,7 @@ Flujo:
   1. extraer  examen-modelo-RAx.md  → .privado/<ID>/examen.json  (versión alumno, editable)
   2. (revisar/editar examen.json: tipos de respuesta, enunciados)
      editores <ID> perfiles.json   → da a las preguntas de código su perfil de editor
-                                     (ide con ayudas · doble · referencia con consola)
+                                     (ide con ayudas · doble · referencia con consola · cuadros con vista previa)
   3. cifrar   <ID>                  → examenes/<ID>.json (público, cifrado)
                                      + .privado/<ID>/codigos.csv y ficha-profesor.md
   4. verificar <ID> <CODIGO>        → comprueba que un código abre el paquete
@@ -13,7 +13,7 @@ Flujo:
 Opcional, para alumnado que no domina el español:
   traducir <ID> --idioma en|fr|tr   → .privado/<ID>/traducciones/<idioma>.json (esqueleto)
   comprobar-traducciones <ID>       → valida ids, opciones y bloques de código
-  (cifrar incluye solo las traducciones que encuentre en esa carpeta)
+  (cifrar EXIGE las tres, en/fr/tr, salvo --sin-traducciones: decisión del 13-11-2026)
 
 Todo lo que hay en .privado/ está en .gitignore: NUNCA se sube ni se pasa a la IA.
 """
@@ -47,8 +47,9 @@ RE_SEGURO = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 CONVOCATORIAS = ("ev_continua", "1a_final", "2a_final")
 CAMPOS_META = ("grupo", "siglas", "cursoEscolar", "convocatoria")
 # Perfiles de editor (ver PerfilEditor en app/src/lib/tipos.ts).
-PERFILES_EDITOR = ("ide", "doble", "referencia")
-CAMPOS_EDITOR = ("perfil", "fichero", "ayudas", "consola", "autoEscritura")
+PERFILES_EDITOR = ("ide", "doble", "referencia", "cuadros")
+CAMPOS_EDITOR = ("perfil", "fichero", "ayudas", "consola", "autoEscritura", "cuadros", "vistaPrevia")
+CAMPOS_CUADRO = ("id", "tipo", "lenguaje", "fichero", "ayudas", "autoEscritura", "desdeOriginal")
 RE_BLOQUE = re.compile(r"^```[\w+-]*[ \t]*\n[\s\S]*?\n```[ \t]*$", re.M)
 
 
@@ -217,15 +218,57 @@ def validar_editor(q: dict) -> list[str]:
         errores.append(f"editor «{perfil}» necesita una pregunta de tipo {'texto o codigo' if perfil == 'referencia' else 'codigo'}")
     if ed.get("ayudas") and perfil != "ide":
         errores.append("editor.ayudas solo se usa con el perfil «ide»")
+    if perfil == "cuadros":
+        errores += validar_cuadros(q)
+    elif ed.get("cuadros") or ed.get("vistaPrevia"):
+        errores.append("editor.cuadros y editor.vistaPrevia solo se usan con el perfil «cuadros»")
     if ed.get("consola") and perfil != "referencia":
         errores.append("editor.consola solo se usa con el perfil «referencia»")
-    if perfil != "ide":
+    if perfil in ("doble", "referencia"):
         bloques = len(RE_BLOQUE.findall(str(q.get("enunciado", ""))))
         necesarios = 2 if ed.get("consola") else 1
         if bloques < necesarios:
             errores.append(f"editor «{perfil}»: el enunciado necesita {necesarios} bloque(s) de código y tiene {bloques}")
     if q.get("lenguaje") and q["lenguaje"] not in LENGUAJES:
         errores.append(f"lenguaje «{q['lenguaje']}» no válido")
+    return errores
+
+
+def validar_cuadros(q: dict) -> list[str]:
+    """Errores de los cuadros (uno por apartado) y de la vista previa del perfil «cuadros»."""
+    ed, errores = q["editor"], []
+    cuadros = ed.get("cuadros")
+    if not isinstance(cuadros, list) or not cuadros or not all(isinstance(c, dict) for c in cuadros):
+        return ["editor.cuadros: hace falta una lista con un cuadro por apartado"]
+    hay_bloque = bool(RE_BLOQUE.search(str(q.get("enunciado", ""))))
+    ids = [c.get("id") for c in cuadros]
+    # Si no coinciden con los apartados, al alumno le faltaría (o le sobraría) un sitio donde responder.
+    esperados = list("abcdefghijklmnopqrstuvwxyz"[:len(RE_APARTADO.findall(str(q.get("enunciado", ""))))])
+    if ids != esperados:
+        errores.append(f"editor.cuadros: los cuadros son {ids} y los apartados del enunciado, {esperados}")
+    for c in cuadros:
+        nombre = f"cuadro {c.get('id')}"
+        sobran = sorted(set(c) - set(CAMPOS_CUADRO))
+        if sobran:
+            errores.append(f"{nombre}: campos desconocidos {', '.join(sobran)}")
+        if c.get("tipo") not in ("texto", "codigo"):
+            errores.append(f"{nombre}: el tipo debe ser texto o codigo")
+        if c.get("tipo") == "codigo" and c.get("lenguaje") not in LENGUAJES:
+            errores.append(f"{nombre}: lenguaje «{c.get('lenguaje')}» no válido")
+        if c.get("ayudas") and (c["ayudas"] not in ("completas", "nombres") or c.get("lenguaje") not in ("html", "css")):
+            errores.append(f"{nombre}: las ayudas son «completas» o «nombres», y solo para html o css")
+        if c.get("desdeOriginal") and not hay_bloque:
+            errores.append(f"{nombre}: desdeOriginal necesita un bloque de código en el enunciado")
+    previa = ed.get("vistaPrevia")
+    if previa is not None:
+        if not isinstance(previa, dict) or not previa.get("html") or set(previa) - {"html", "css", "claseBody"}:
+            return errores + ["editor.vistaPrevia: usa html (id de cuadro u «original»), css y claseBody"]
+        if previa["html"] != "original" and previa["html"] not in ids or previa["html"] == "original" and not hay_bloque:
+            errores.append(f"editor.vistaPrevia: no hay HTML en «{previa['html']}»")
+        if previa.get("css") and previa["css"] not in ids:
+            errores.append(f"editor.vistaPrevia: no existe el cuadro «{previa['css']}»")
+        if not re.fullmatch(r"[\w-]*", str(previa.get("claseBody", ""))):
+            errores.append("editor.vistaPrevia.claseBody: una sola clase, sin espacios")
     return errores
 
 
@@ -367,6 +410,17 @@ def renumerar_apartados(pregunta: dict) -> dict:
     return {**pregunta, "enunciado": enunciado, "apartados": {n: c for n, c in zip("abcdefghijklmnopqrstuvwxyz", letras)}}
 
 
+def cargar_traducciones(examen: dict, carpeta: Path) -> tuple[dict[str, dict], list[str]]:
+    """Las traducciones válidas, con los apartados renumerados igual que en español (y la huella del texto que ve el alumno)."""
+    trads, avisos = traducciones.cargar(examen, carpeta)
+    originales = {q["id"]: q for p in examen["partes"] for q in p["preguntas"]}
+    for t in trads.values():
+        for qid, q in t["preguntas"].items():
+            q["enunciado"] = renumerar_apartados({"ce": originales[qid].get("ce"), "enunciado": q["enunciado"]})["enunciado"]
+        t["sha256"] = traducciones.huella(t)
+    return trads, avisos
+
+
 def _examen_limpio(examen: dict) -> dict:
     """Copia sin claves internas (_origenTipo...) lista para cifrar."""
     limpio = {k: v for k, v in examen.items() if not k.startswith("_")}
@@ -395,12 +449,19 @@ def cmd_cifrar(args: argparse.Namespace) -> int:
         )
     ident = examen["id"]
     try:
-        trads, avisos_trad = traducciones.cargar(examen, PRIVADO / ident)
+        trads, avisos_trad = cargar_traducciones(examen, PRIVADO / ident)
     except traducciones.ErrorTraduccion as e:
         raise ErrorExamen(str(e)) from e
     fugas_trad = fugas({"partes": [{"titulo": t, "preguntas": []} for t in traducciones.textos(trads)]})
     if fugas_trad:
         raise ErrorExamen("Posible solución dentro de una traducción:\n  " + "\n  ".join(fugas_trad))
+    faltan = sorted(set(traducciones.IDIOMAS) - set(trads))
+    if faltan and not args.sin_traducciones:
+        raise ErrorExamen(
+            "Decisión del 13-11-2026: todo examen se publica traducido a los idiomas de la plataforma. "
+            f"Faltan: {', '.join(faltan)}. Usa `traducir {ident} --idioma <id>`, traduce el fichero y "
+            "`comprobar-traducciones`; solo si el profesor lo decide, `--sin-traducciones`."
+        )
     paquete_ruta = PUBLICADOS / f"{ident}.json"
     carpeta = PRIVADO / ident
     if paquete_ruta.exists() and not args.regenerar:
@@ -515,7 +576,7 @@ def cmd_traducir(args: argparse.Namespace) -> int:
 def cmd_comprobar_traducciones(args: argparse.Namespace) -> int:
     examen = json.loads((PRIVADO / args.examen / "examen.json").read_text(encoding="utf-8"))
     try:
-        trads, avisos = traducciones.cargar(examen, PRIVADO / args.examen)
+        trads, avisos = cargar_traducciones(examen, PRIVADO / args.examen)
     except traducciones.ErrorTraduccion as e:
         raise ErrorExamen(str(e)) from e
     for i, t in trads.items():
@@ -616,6 +677,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--fin", help="hora teórica de fin: el reloj de la cuenta atrás cuenta hasta ella")
     c.add_argument("--contrasena", help="por defecto se genera una aleatoria")
     c.add_argument("--regenerar", action="store_true", help="sobrescribe el paquete (invalida códigos)")
+    c.add_argument("--sin-traducciones", action="store_true", help="permite cifrar sin las traducciones en/fr/tr (excepción)")
     c.add_argument("--iter", type=int, default=cripto.ITER_CODIGO, help=argparse.SUPPRESS)
     c.set_defaults(func=cmd_cifrar)
 

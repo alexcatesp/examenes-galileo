@@ -21,6 +21,7 @@ from pathlib import Path
 
 IDIOMAS = {"en": "inglés", "fr": "francés", "tr": "turco"}
 RE_BLOQUE = re.compile(r"```[^\n]*\n(.*?)```", re.S)
+RE_APARTADO = re.compile(r"\*\*\(([a-z])\)\*\*")
 RE_INLINE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
 
 
@@ -88,6 +89,8 @@ def validar(examen: dict, trad: dict) -> tuple[list[str], list[str]]:
             avisos.append(f"{idioma} {qid}: los bloques de código no coinciden con el original (revisa que solo cambien comentarios)")
         if sorted(RE_INLINE.findall(enun)) != sorted(RE_INLINE.findall(q["enunciado"])):
             avisos.append(f"{idioma} {qid}: el código en línea (`...`) no coincide con el original")
+        if RE_APARTADO.findall(enun) != RE_APARTADO.findall(q["enunciado"]):
+            errores.append(f"{idioma} {qid}: los apartados no son los del original, en el mismo orden")
         letras = {o["letra"] for o in q.get("opciones", [])}
         if letras:
             ops = t.get("opciones", {})

@@ -54,6 +54,9 @@ export const LENGUAJES: Record<string, Cargador> = {
   shell: async () => StreamLanguage.define((await import('@codemirror/legacy-modes/mode/shell')).shell),
 };
 
+/** HTML que cierra solo las etiquetas, como VS Code: únicamente si el profesor activa `autoEscritura`. */
+export const HTML_CON_CIERRE: Cargador = async () => (await import('@codemirror/lang-html')).html({ autoCloseTags: true });
+
 export const ANCHO_TAB = 4;
 
 /**

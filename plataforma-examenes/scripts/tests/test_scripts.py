@@ -190,7 +190,7 @@ def test_cli_extraer_cifrar_verificar(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(preparar_examen, "BASE", tmp_path)
     modelo = FIXTURES / "formato-correccion-final.md"
     assert preparar_examen.main(["extraer", str(modelo), "--id", "PRUEBA-RA1", "--duracion", "60"]) == 0
-    assert preparar_examen.main(["cifrar", "PRUEBA-RA1", "--codigos", "4", "--iter", "1000"]) == 0
+    assert preparar_examen.main(["cifrar", "PRUEBA-RA1", "--sin-traducciones", "--codigos", "4", "--iter", "1000"]) == 0
     filas = (tmp_path / ".privado/PRUEBA-RA1/codigos.csv").read_text().splitlines()
     assert filas[0] == "codigo,alumno" and len(filas) == 5
     codigo = filas[1].split(",")[0]
@@ -202,7 +202,7 @@ def test_cli_extraer_cifrar_verificar(tmp_path, monkeypatch, capsys):
     ficha = (tmp_path / ".privado/PRUEBA-RA1/ficha-profesor.md").read_text()
     assert "?e=PRUEBA-RA1" in ficha
     # No se regenera por accidente (invalidaría los códigos repartidos).
-    assert preparar_examen.main(["cifrar", "PRUEBA-RA1", "--codigos", "4", "--iter", "1000"]) == 1
+    assert preparar_examen.main(["cifrar", "PRUEBA-RA1", "--sin-traducciones", "--codigos", "4", "--iter", "1000"]) == 1
 
 
 META = {"ra": "RA1", "grupo": "1DAM", "siglas": "LMSG", "cursoEscolar": "2026-27", "convocatoria": "ev_continua"}
@@ -217,7 +217,7 @@ def test_cli_cifrar_bloquea_fugas(tmp_path, monkeypatch):
     ruta.write_text(json.dumps(examen))
     # Sin la fuga el examen sería válido: así el test comprueba la fuga, no la validación.
     assert preparar_examen.validar(examen) == []
-    assert preparar_examen.main(["cifrar", str(ruta), "--codigos", "2", "--iter", "1000"]) == 1
+    assert preparar_examen.main(["cifrar", str(ruta), "--sin-traducciones", "--codigos", "2", "--iter", "1000"]) == 1
     assert not (tmp_path / "examenes/FUGA-1.json").exists()
 
 
@@ -531,3 +531,29 @@ def test_cli_editores_aplica_perfiles_y_los_valida(tmp_path, monkeypatch, capsys
     # pregunta inexistente
     perfiles.write_text(json.dumps({"Z9": {"editor": {"perfil": "ide"}}}), encoding="utf-8")
     assert preparar_examen.main(["editores", "X", str(perfiles)]) == 1
+
+
+def _con_cuadros(**editor):
+    return _pregunta(enunciado=f"{BLOQUE}\n\n**(g)** hoja **(f)** ventaja", editor={
+        "perfil": "cuadros",
+        "cuadros": [{"id": "a", "tipo": "codigo", "lenguaje": "css", "ayudas": "completas"}, {"id": "b", "tipo": "texto"}],
+        "vistaPrevia": {"html": "original", "css": "a"}, **editor})
+
+
+def test_validar_editor_cuadros():
+    assert preparar_examen.validar_editor(_con_cuadros()) == []
+
+
+@pytest.mark.parametrize("editor, fragmento", [
+    ({"cuadros": []}, "un cuadro por apartado"),
+    ({"cuadros": [{"id": "a", "tipo": "texto"}], "vistaPrevia": None}, "los apartados del enunciado"),
+    ({"vistaPrevia": {"html": "z"}}, "no hay HTML"),
+    ({"vistaPrevia": {"html": "original", "css": "z"}}, "no existe el cuadro"),
+    ({"vistaPrevia": {"html": "original", "claseBody": 'x" onload="y'}}, "una sola clase"),
+])
+def test_validar_editor_cuadros_rechaza(editor, fragmento):
+    assert any(fragmento in e for e in preparar_examen.validar_editor(_con_cuadros(**editor)))
+
+
+def test_los_cuadros_solo_van_con_su_perfil():
+    assert preparar_examen.validar_editor(_pregunta(editor={"perfil": "ide", "cuadros": [{"id": "a", "tipo": "texto"}]}))

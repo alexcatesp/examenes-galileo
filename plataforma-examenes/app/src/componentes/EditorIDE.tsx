@@ -1,17 +1,18 @@
 import {
-  acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, type Completion, type CompletionContext, type CompletionResult,
+  acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, type Completion, type CompletionContext, type CompletionResult, type CompletionSource,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentLess, insertNewline, insertNewlineAndIndent } from '@codemirror/commands';
 import { indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { linter, lintGutter, type Diagnostic } from '@codemirror/lint';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useRef, useState } from 'react';
 import { useIdioma } from '../lib/i18n';
 import { analizar } from '../lib/java/analisis';
 import type { Miembro } from '../lib/java/catalogo';
 import { enComentarioOTexto, sugerenciasPunto, variablesDeclaradas } from '../lib/java/completado';
-import { ANCHO_TAB, LENGUAJES, RESALTADO, tabulador } from './EditorCodigo';
+import { ANCHO_TAB, HTML_CON_CIERRE, LENGUAJES, RESALTADO, tabulador } from './EditorCodigo';
+import { cierreSobrante } from '../lib/web/cierre';
 
 interface Problema {
   gravedad: 'error' | 'warning';
@@ -111,10 +112,18 @@ interface Props {
   ayudas?: boolean;
   /** Sangría automática y cierre de llaves, paréntesis y comillas. */
   autoEscritura?: boolean;
+  /** Lenguaje del resaltado. Las `ayudas` con avisos solo existen para Java. */
+  lenguaje?: string;
+  /** Sugerencias de otros lenguajes (HTML y CSS), sin avisos de error. */
+  sugerencias?: CompletionSource;
+  /** Coge el foco al abrirse. Con varios editores en la pregunta, solo el primero. */
+  foco?: boolean;
 }
 
+export const ICONO: Record<string, [string, string]> = { java: ['J', 'Java'], html: ['<>', 'HTML'], css: ['#', 'CSS'], xml: ['X', 'XML'] };
+
 /** Editor con aspecto de IDE (pestaña, números de línea, barra de estado). */
-export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscritura = false }: Props) {
+export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscritura = false, lenguaje = 'java', sugerencias, foco = true }: Props) {
   const { t } = useIdioma();
   const contenedor = useRef<HTMLDivElement>(null);
   const vista = useRef<EditorView | null>(null);
@@ -146,7 +155,17 @@ export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscri
               return lista;
             }, { delay: 350 }),
           ]
-        : []),
+        : sugerencias
+          ? [autocompletion({ override: [sugerencias], icons: false, maxRenderedOptions: 40, closeOnBlur: true })]
+          : []),
+      autoEscritura && lenguaje === 'html'
+        ? Prec.high(EditorView.inputHandler.of((v, desde, hasta, texto) => {
+            const sobra = texto === '>' && desde === hasta ? cierreSobrante(v.state.doc.toString(), desde) : 0;
+            if (!sobra) return false;
+            v.dispatch({ changes: { from: desde, to: desde + sobra, insert: '>' }, selection: { anchor: desde + 1 }, userEvent: 'input.type' });
+            return true;
+          }))
+        : [],
       keymap.of([
         { key: 'Tab', run: acceptCompletion },
         { key: 'Enter', run: autoEscritura ? insertNewlineAndIndent : insertNewline, shift: autoEscritura ? insertNewlineAndIndent : insertNewline },
@@ -156,7 +175,7 @@ export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscri
         ...defaultKeymap,
         ...historyKeymap,
       ]),
-      EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
+      EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off', 'aria-label': fichero }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) cambio.current(u.state.doc.toString());
         if (u.docChanged || u.selectionSet) {
@@ -169,9 +188,10 @@ export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscri
     ];
     const view = new EditorView({ parent: contenedor.current!, state: EditorState.create({ doc: valor, extensions: extensiones }) });
     vista.current = view;
-    view.focus();
+    if (foco) view.focus();
     let vivo = true;
-    LENGUAJES.java?.().then((ext) => vivo && view.dispatch({ effects: idioma.reconfigure(ext) }));
+    const cargar = autoEscritura && lenguaje === 'html' ? HTML_CON_CIERRE : LENGUAJES[lenguaje];
+    cargar?.().then((ext) => vivo && view.dispatch({ effects: idioma.reconfigure(ext) }));
     return () => {
       vivo = false;
       view.destroy();
@@ -194,8 +214,9 @@ export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscri
   return (
     <div className="ide">
       <div className="ide-pestanas">
-        <span className="ide-pestana"><span className="ide-icono" aria-hidden="true">J</span>{fichero}</span>
+        <span className="ide-pestana"><span className="ide-icono" aria-hidden="true">{ICONO[lenguaje]?.[0] ?? '·'}</span>{fichero}</span>
         {ayudas && <span className="ide-ayudas">{t('ideAyudas')}</span>}
+        {!ayudas && sugerencias && <span className="ide-ayudas">{t('ideSugerencias')}</span>}
       </div>
       <div className="ide-editor editor-codigo" ref={contenedor} />
       {ayudas && (
@@ -219,7 +240,7 @@ export function EditorIDE({ valor, alCambiar, fichero, ayudas = false, autoEscri
         </div>
       )}
       <div className="ide-estado">
-        <span>Java</span>
+        <span>{ICONO[lenguaje]?.[1] ?? lenguaje}</span>
         <span>{t('ideEstado', { l: posicion.l, c: posicion.c })}</span>
         {ayudas && <span className={errores ? 'con-errores' : ''}>{t('ideContador', { e: errores, a: avisos })}</span>}
       </div>

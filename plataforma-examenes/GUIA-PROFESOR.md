@@ -69,6 +69,8 @@ Conviene decirlo claro:
   sangría y cierre de llaves automáticos y, si lo decides, con **sugerencias de métodos en español y
   errores subrayados** (`ayudas`); un par «código original | tu código» (`doble`); o «código original
   y consola | respuestas» (`referencia`). Se asignan con `preparar_examen.py editores` (ver el README).
+  También hay «un cuadro por apartado» (`cuadros`), con vista previa de la página, sugerencias de HTML/CSS y
+  boceto dibujado.
   Por defecto el editor sigue sin ayudas.
 - Todos los cuadros de respuesta **ajustan las líneas largas** (no hay barra horizontal). En
   el editor y en los cuadros de texto, **Tab** inserta espacios (tope de 4 columnas) en el punto donde estás
@@ -96,6 +98,8 @@ python scripts/preparar_examen.py traducir DAM-0373-RA1 --idioma en     # esquel
 python scripts/preparar_examen.py comprobar-traducciones DAM-0373-RA1   # ids, opciones, bloques de código
 python scripts/preparar_examen.py cifrar DAM-0373-RA1 --codigos 30 --regenerar
 ```
+
+**Obligatorio desde el 13-11-2026:** todo examen lleva las tres traducciones (en, fr, tr); `cifrar` se niega si falta alguna (`--sin-traducciones` solo por decisión expresa del profesor).
 
 Las traducciones viajan **dentro del paquete cifrado**, igual que el examen. Un mismo examen
 sirve para todos: el alumno elige idioma después de entrar con su código.

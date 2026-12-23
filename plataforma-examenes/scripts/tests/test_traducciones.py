@@ -102,7 +102,7 @@ def test_cli_las_traducciones_viajan_cifradas_con_su_huella(tmp_path, monkeypatc
     assert preparar_examen.main(["traducir", "TRAD-1", "--idioma", "en"]) == 1  # no pisa lo traducido
     (carpeta / "traducciones" / "en.json").write_text(json.dumps(_traduccion(examen)), encoding="utf-8")
     assert preparar_examen.main(["comprobar-traducciones", "TRAD-1"]) == 0
-    assert preparar_examen.main(["cifrar", "TRAD-1", "--codigos", "2", "--iter", "1000"]) == 0
+    assert preparar_examen.main(["cifrar", "TRAD-1", "--sin-traducciones", "--codigos", "2", "--iter", "1000"]) == 0
     codigo = (carpeta / "codigos.csv").read_text().splitlines()[1].split(",")[0]
     descifrado = cripto.descifrar_paquete(json.loads((tmp_path / "examenes/TRAD-1.json").read_text()), codigo)
     assert descifrado["traducciones"]["en"]["preguntas"]["A1"]["enunciado"] == "What is XML?"
@@ -111,3 +111,19 @@ def test_cli_las_traducciones_viajan_cifradas_con_su_huella(tmp_path, monkeypatc
     publicado = (tmp_path / "examenes/TRAD-1.json").read_text()
     assert "What is XML" not in publicado  # van dentro del paquete cifrado
     assert "en (" in (carpeta / "ficha-profesor.md").read_text()
+
+
+def test_los_apartados_se_renumeran_tambien_en_las_traducciones(tmp_path):
+    examen = {"partes": [{"id": "B", "titulo": "B", "preguntas": [
+        {"id": "B3", "ce": ["f", "g"], "enunciado": "Mira. **(g)** uno **(f)** dos"}]}]}
+    destino = tmp_path / "traducciones"
+    destino.mkdir()
+    trad = {"idioma": "en", "preguntas": {"B3": {"enunciado": "Look. **(g)** one **(f)** two"}}}
+    (destino / "en.json").write_text(json.dumps(trad), encoding="utf-8")
+    trads, _ = preparar_examen.cargar_traducciones(examen, tmp_path)
+    assert trads["en"]["preguntas"]["B3"]["enunciado"] == "Look. **(a)** one **(b)** two"
+    assert trads["en"]["sha256"] == traducciones.huella(trads["en"])
+    trad["preguntas"]["B3"]["enunciado"] = "Look. **(f)** one **(g)** two"
+    (destino / "en.json").write_text(json.dumps(trad), encoding="utf-8")
+    with pytest.raises(traducciones.ErrorTraduccion, match="apartados"):
+        preparar_examen.cargar_traducciones(examen, tmp_path)
